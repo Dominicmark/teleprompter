@@ -254,17 +254,27 @@ function finishRec(){
 $('recBtn').addEventListener('click',()=>{if(rec&&rec.state==='recording')stopRec();else startRec();});
 
 /* ----- save ----- */
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function vidName(){const ext=lastBlob.type.includes('mp4')?'mp4':'webm';return 'prompter-'+new Date().toLocaleString('sv').replace(/[: ]/g,'-').slice(0,16)+'.'+ext;}
+async function shareVid(){
+  const name=vidName();const file=new File([lastBlob],name,{type:lastBlob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return true;}}
+  catch(e){if(e&&e.name==='AbortError')return true;}
+  return false;
+}
+function downloadVid(){
+  const name=vidName();
+  const a=document.createElement('a');a.href=lastUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  $('saveNote').textContent='Saved as '+name+' — it appears in your Gallery under “Download”.';
+}
 $('save').addEventListener('click',async()=>{
   if(!lastBlob)return;
-  const ext=lastBlob.type.includes('mp4')?'mp4':'webm';
-  const name='prompter-'+new Date().toLocaleString('sv').replace(/[: ]/g,'-').slice(0,16)+'.'+ext;
-  const file=new File([lastBlob],name,{type:lastBlob.type});
-  try{
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return;}
-  }catch(e){if(e&&e.name==='AbortError')return;}
-  const a=document.createElement('a');a.href=lastUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
-  $('saveNote').textContent='Saved to your Downloads as '+name;
+  if(isIOS){ // iPhone browsers can only reach Photos through the share sheet
+    $('saveNote').textContent='Tap “Save Video” in the menu that opens — it goes straight to Photos.';
+    if(!(await shareVid()))downloadVid();
+  }else downloadVid();
 });
+$('share').addEventListener('click',async()=>{if(lastBlob&&!(await shareVid()))downloadVid();});
 
 /* ----- navigation ----- */
 function show(id){for(const s of ['setup','stage','review'])$(s).classList.toggle('hide',s!==id);}
