@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<title>Prompter</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0d10;color:#f4f4f2;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+.hide{display:none!important}
+/* ---------- setup ---------- */
+#setup{height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
+.sub{color:#9aa0a6;font-size:14px;margin-bottom:12px}
+#script{flex:1;width:100%;resize:none;background:#15181d;border:1px solid #262a31;border-radius:14px;padding:14px;font-size:16px;line-height:1.5;outline:none}
+#script:focus{border-color:#ffcc33}
+.meta{display:flex;justify-content:space-between;color:#9aa0a6;font-size:13px;margin:8px 2px 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.field{background:#15181d;border:1px solid #262a31;border-radius:12px;padding:8px 12px}
+.field label{display:flex;justify-content:space-between;font-size:13px;color:#9aa0a6}
+.field input[type=range]{width:100%;accent-color:#ffcc33;height:28px}
+.toggle{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:15px}
+.toggle input{width:22px;height:22px;accent-color:#ffcc33}
+.go{width:100%;min-height:56px;border:0;border-radius:16px;background:#ffcc33;color:#111;font-size:18px;font-weight:700}
+.go:active{transform:scale(.99)}
+.ghost{background:none;border:0;color:#9aa0a6;font-size:14px;padding:6px 0}
+/* ---------- stage ---------- */
+#stage{position:fixed;inset:0;background:#000}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cam.mirror{transform:scaleX(-1)}
+#panel{position:absolute;left:0;right:0;top:0;height:var(--ph,42%);overflow:hidden;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.6) 85%,rgba(0,0,0,0));padding-top:env(safe-area-inset-top);touch-action:none}
+#roll{padding:40% 20px 120%;font-weight:700;line-height:1.35;white-space:pre-wrap;will-change:transform;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+#roll.flip{transform-origin:center}
+#cue{position:absolute;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 34%);height:0;border-top:2px dashed rgba(255,204,51,.55);pointer-events:none}
+#hint{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:0;right:0;text-align:center;font-size:12px;color:#ddd;opacity:.85;pointer-events:none}
+#count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:#ffcc33;text-shadow:0 4px 20px rgba(0,0,0,.6);pointer-events:none}
+#rec-dot{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:14px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:20px}
+#rec-dot i{width:10px;height:10px;border-radius:50%;background:#ff3b30;animation:b 1s infinite}
+@keyframes b{50%{opacity:.2}}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.65))}
+.ic{width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.16);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.ic svg{width:22px;height:22px;fill:#fff}
+#recBtn{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:none;display:flex;align-items:center;justify-content:center;flex:none}
+#recBtn span{width:58px;height:58px;border-radius:50%;background:#ff3b30;transition:.2s}
+#recBtn.on span{width:28px;height:28px;border-radius:6px}
+#speedBox{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 108px);display:flex;flex-direction:column;align-items:center;gap:8px}
+#speedBox b{font-size:13px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:10px;min-width:44px;text-align:center}
+#err{position:absolute;inset:auto 16px 50% 16px;background:#1d2026;border:1px solid #3a3f48;border-radius:14px;padding:16px;font-size:15px}
+/* ---------- review ---------- */
+#review{position:fixed;inset:0;background:#0b0d10;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:12px}
+#playback{flex:1;min-height:0;width:100%;background:#000;border-radius:14px;object-fit:contain}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.sec{min-height:52px;border-radius:14px;border:1px solid #333;background:#15181d;font-weight:600}
+.note{font-size:13px;color:#9aa0a6;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<section id="setup">
+  <h1>Teleprompter</h1>
+  <p class="sub">Paste your script, set it up, then record yourself reading it.</p>
+  <textarea id="script" placeholder="Paste or type your script here — any length."></textarea>
+  <div class="meta"><span id="words">0 words</span><span id="dur">~0:00 read</span></div>
+  <div class="grid">
+    <div class="field"><label>Text size <b id="szV">34</b></label><input id="sz" type="range" min="20" max="64" value="34"></div>
+    <div class="field"><label>Speed <b id="spV">5</b></label><input id="sp" type="range" min="1" max="20" value="5"></div>
+    <div class="field"><label>Text area <b id="phV">42%</b></label><input id="ph" type="range" min="25" max="70" value="42"></div>
+    <div class="field"><label>Countdown <b id="cdV">3s</b></label><input id="cd" type="range" min="0" max="10" value="3"></div>
+    <div class="field toggle"><span>Mirror text</span><input id="mir" type="checkbox"></div>
+    <div class="field toggle"><span>Back camera</span><input id="back" type="checkbox"></div>
+  </div>
+  <button class="go" id="start">Open camera</button>
+  <button class="ghost" id="clear">Clear script</button>
+</section>
+
+<!-- STAGE -->
+<section id="stage" class="hide">
+  <video id="cam" playsinline autoplay muted></video>
+  <div id="panel"><div id="roll"></div></div>
+  <div id="cue"></div>
+  <div id="hint">Tap text to play/pause · drag to scroll</div>
+  <div id="rec-dot" class="hide"><i></i><span id="clock">0:00</span></div>
+  <div id="count" class="hide"></div>
+  <div id="speedBox">
+    <button class="ic" id="faster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6h12z"/></svg></button>
+    <b id="spLive">5</b>
+    <button class="ic" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M12 18l6-6H6z"/></svg></button>
+  </div>
+  <div id="err" class="hide"></div>
+  <div id="bar">
+    <button class="ic" id="back2" aria-label="Back to script"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7 1.4-1.4L10.8 12l5.6-5.6z"/></svg></button>
+    <button class="ic" id="playBtn" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIc"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="recBtn" aria-label="Record"><span></span></button>
+    <button class="ic" id="restart" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg></button>
+    <button class="ic" id="flipCam" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 5h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-8 13a5 5 0 0 1-4.9-4H5l3-3 3 3H9.1A3 3 0 0 0 15 13h2a5 5 0 0 1-5 5zm4-5-3-3h1.9A3 3 0 0 0 9 11H7a5 5 0 0 1 9.9 0H19z"/></svg></button>
+  </div>
+</section>
+
+<!-- REVIEW -->
+<section id="review" class="hide">
+  <video id="playback" playsinline controls></video>
+  <div class="row">
+    <button class="go" id="save">Save video</button>
+  </div>
+  <div class="row">
+    <button class="sec" id="retake">Retake</button>
+    <button class="sec" id="toScript">Edit script</button>
+  </div>
+  <p class="note" id="saveNote">On iPhone, tap Save, then “Save Video” in the share sheet.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('tp_'+k,v)}catch(e){}}};
+
+/* ----- settings ----- */
+const S={sz:+store.get('sz',34),sp:+store.get('sp',5),ph:+store.get('ph',42),cd:+store.get('cd',3),mir:store.get('mir','0')==='1',back:store.get('back','0')==='1'};
+const txt=$('script');
+txt.value=store.get('script','');
+for(const k of ['sz','sp','ph','cd']){ $(k).value=S[k]; }
+$('mir').checked=S.mir; $('back').checked=S.back;
+
+function paintLabels(){
+  $('szV').textContent=S.sz; $('spV').textContent=S.sp; $('spLive').textContent=S.sp;
+  $('phV').textContent=S.ph+'%'; $('cdV').textContent=S.cd+'s';
+}
+function countWords(){
+  const n=(txt.value.trim().match(/\S+/g)||[]).length;
+  const secs=Math.round(n/150*60);
+  $('words').textContent=n.toLocaleString()+' words';
+  $('dur').textContent='~'+Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')+' read';
+}
+for(const k of ['sz','sp','ph','cd']){
+  $(k).addEventListener('input',e=>{S[k]=+e.target.value;store.set(k,S[k]);paintLabels();});
+}
+$('mir').addEventListener('change',e=>{S.mir=e.target.checked;store.set('mir',S.mir?'1':'0')});
+$('back').addEventListener('change',e=>{S.back=e.target.checked;store.set('back',S.back?'1':'0')});
+txt.addEventListener('input',()=>{store.set('script',txt.value);countWords();});
+$('clear').addEventListener('click',()=>{txt.value='';store.set('script','');countWords();txt.focus();});
+paintLabels(); countWords();
+
+/* ----- camera ----- */
+let stream=null;
+async function openCam(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  $('err').classList.add('hide');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    showErr('This browser can’t open the camera here. Open the link in Chrome (Android) or Safari (iPhone), on an https:// address.');return false;
+  }
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:S.back?'environment':'user',width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}},
+      audio:{echoCancellation:true,noiseSuppression:true}
+    });
+  }catch(e){
+    showErr('Camera or microphone was blocked. Allow access in your browser’s site settings, then tap the camera button to try again.');return false;
+  }
+  const v=$('cam'); v.srcObject=stream; v.classList.toggle('mirror',!S.back);
+  try{await v.play()}catch(e){}
+  return true;
+}
+function showErr(m){const e=$('err');e.textContent=m;e.classList.remove('hide');}
+
+/* ----- scroller ----- */
+const roll=$('roll'),panel=$('panel');
+let y=0,playing=false,last=0,maxY=0;
+function layout(){
+  roll.textContent=txt.value.trim()||'Your script is empty. Go back and paste one.';
+  roll.style.fontSize=S.sz+'px';
+  panel.style.setProperty('--ph',S.ph+'%');
+  document.documentElement.style.setProperty('--ph',S.ph+'%');
+  $('cue').style.top=`calc(env(safe-area-inset-top) + ${S.ph*0.38}%)`;
+  requestAnimationFrame(()=>{maxY=Math.max(0,roll.scrollHeight-panel.clientHeight*0.6);apply();});
+}
+function apply(){roll.style.transform=`translateY(${-y}px)`+(S.mir?' scaleX(-1)':'');}
+function tick(t){
+  if(playing){
+    const dt=last?Math.min(0.05,(t-last)/1000):0;
+    y+=S.sp*S.sz*0.16*dt; // speed scales with text size so pace feels the same
+    if(y>=maxY){y=maxY;setPlay(false);}
+    apply();
+  }
+  last=t;requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+function setPlay(p){
+  playing=p;last=0;
+  $('playIc').innerHTML=p?'<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+  $('hint').style.opacity=p?0:.85;
+}
+// drag to scroll, tap to toggle
+let dragY=null,startY=0,moved=false;
+panel.addEventListener('pointerdown',e=>{dragY=e.clientY;startY=y;moved=false;panel.setPointerCapture(e.pointerId);});
+panel.addEventListener('pointermove',e=>{if(dragY===null)return;const d=dragY-e.clientY;if(Math.abs(d)>6)moved=true;if(moved){y=Math.min(maxY,Math.max(0,startY+d));apply();}});
+panel.addEventListener('pointerup',()=>{if(!moved)setPlay(!playing);dragY=null;});
+panel.addEventListener('pointercancel',()=>{dragY=null;});
+$('playBtn').addEventListener('click',()=>setPlay(!playing));
+$('restart').addEventListener('click',()=>{y=0;apply();setPlay(false);});
+function nudge(d){S.sp=Math.min(20,Math.max(1,S.sp+d));store.set('sp',S.sp);$('sp').value=S.sp;paintLabels();}
+$('faster').addEventListener('click',()=>nudge(1));
+$('slower').addEventListener('click',()=>nudge(-1));
+
+/* ----- countdown ----- */
+function countdown(n){
+  return new Promise(res=>{
+    if(n<=0)return res();
+    const c=$('count');c.classList.remove('hide');c.textContent=n;
+    const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);c.classList.add('hide');res();}else c.textContent=n;},1000);
+  });
+}
+
+/* ----- recording ----- */
+let rec=null,chunks=[],mime='',clockIv=null,t0=0,lastBlob=null,lastUrl=null;
+function pickMime(){
+  const opts=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  if(!window.MediaRecorder)return null;
+  for(const o of opts){try{if(MediaRecorder.isTypeSupported(o))return o}catch(e){}}
+  return '';
+}
+async function startRec(){
+  if(!stream){showErr('Camera isn’t on yet.');return;}
+  mime=pickMime();
+  if(mime===null){showErr('Recording isn’t supported in this browser. Update it, or use Chrome/Safari.');return;}
+  y=0;apply();setPlay(false);
+  $('recBtn').disabled=true;
+  await countdown(S.cd);
+  $('recBtn').disabled=false;
+  chunks=[];
+  try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:5_000_000}:{});}
+  catch(e){rec=new MediaRecorder(stream);}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finishRec;
+  rec.start(1000);
+  $('recBtn').classList.add('on');$('rec-dot').classList.remove('hide');
+  t0=Date.now();clockIv=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},500);
+  setPlay(true);
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();setPlay(false);clearInterval(clockIv);$('recBtn').classList.remove('on');$('rec-dot').classList.add('hide');}
+function finishRec(){
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+  lastBlob=new Blob(chunks,{type});
+  if(lastUrl)URL.revokeObjectURL(lastUrl);
+  lastUrl=URL.createObjectURL(lastBlob);
+  $('playback').src=lastUrl;
+  show('review');
+}
+$('recBtn').addEventListener('click',()=>{if(rec&&rec.state==='recording')stopRec();else startRec();});
+
+/* ----- save ----- */
+$('save').addEventListener('click',async()=>{
+  if(!lastBlob)return;
+  const ext=lastBlob.type.includes('mp4')?'mp4':'webm';
+  const name='prompter-'+new Date().toLocaleString('sv').replace(/[: ]/g,'-').slice(0,16)+'.'+ext;
+  const file=new File([lastBlob],name,{type:lastBlob.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return;}
+  }catch(e){if(e&&e.name==='AbortError')return;}
+  const a=document.createElement('a');a.href=lastUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  $('saveNote').textContent='Saved to your Downloads as '+name;
+});
+
+/* ----- navigation ----- */
+function show(id){for(const s of ['setup','stage','review'])$(s).classList.toggle('hide',s!==id);}
+async function goStage(){show('stage');layout();y=0;apply();setPlay(false);await openCam();}
+$('start').addEventListener('click',goStage);
+$('back2').addEventListener('click',()=>{stopRec();if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;show('setup');});
+$('flipCam').addEventListener('click',async()=>{if(rec&&rec.state==='recording')return;S.back=!S.back;$('back').checked=S.back;store.set('back',S.back?'1':'0');await openCam();});
+$('retake').addEventListener('click',()=>{show('stage');layout();y=0;apply();if(!stream)openCam();});
+$('toScript').addEventListener('click',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;show('setup');});
+window.addEventListener('resize',()=>{if(!$('stage').classList.contains('hide'))layout();});
+// keep screen awake while on stage
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator&&!$('stage').classList.contains('hide'))lock=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake();});
+$('start').addEventListener('click',wake);
+}
+</script>
+</body>
+</html>
