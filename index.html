@@ -38,6 +38,13 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 #chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(0,0,0,.55);font-size:14px;font-weight:600}
 .chip.on{background:#ffcc33;color:#111}
+#mixPanel{background:rgba(0,0,0,.6);border-radius:16px;padding:4px 12px;max-width:340px}
+.mrow{display:flex;align-items:center;gap:10px;height:36px;font-size:13px;font-weight:600}
+.mrow span{width:56px}.mrow input{flex:1;accent-color:#ffcc33}.mrow b{width:28px;text-align:right}
+#sizeBox{position:absolute;right:14px;top:calc(env(safe-area-inset-top) + 8px);display:flex;gap:8px;z-index:2}
+.pill{height:36px;min-width:46px;padding:0 12px;border-radius:18px;border:0;background:rgba(0,0,0,.55);font-weight:700;font-size:15px}
+.chip.tool{background:rgba(255,255,255,.22)}
+.chip.tool.open{background:#fff;color:#111}
 #amtRow{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;background:rgba(0,0,0,.45);border-radius:18px;padding:0 12px;height:36px;max-width:300px}
 #amt{flex:1;accent-color:#ffcc33}
 #fitBtn{position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 8px);width:auto;padding:0 14px;height:36px;border-radius:18px;background:rgba(0,0,0,.55);z-index:2}
@@ -45,9 +52,9 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 #roll{padding:40% 20px 120%;font-weight:700;line-height:1.35;white-space:pre-wrap;will-change:transform;contain:layout paint}
 #roll.flip{transform-origin:center}
 #cue{position:absolute;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 34%);height:0;border-top:2px dashed rgba(255,204,51,.55);pointer-events:none}
-#hint{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:0;right:0;text-align:center;font-size:12px;color:#ddd;opacity:.85;pointer-events:none}
+#hint{position:absolute;top:calc(env(safe-area-inset-top) + 52px);left:0;right:0;text-align:center;font-size:12px;color:#ddd;opacity:.85;pointer-events:none}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:#ffcc33;text-shadow:0 4px 20px rgba(0,0,0,.6);pointer-events:none}
-#rec-dot{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:14px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:20px}
+#rec-dot{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;background:rgba(0,0,0,.5);padding:4px 10px;border-radius:20px}
 #rec-dot i{width:10px;height:10px;border-radius:50%;background:#ff3b30;animation:b 1s infinite}
 @keyframes b{50%{opacity:.2}}
 #bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.65))}
@@ -77,7 +84,7 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
   <textarea id="script" placeholder="Paste or type your script here — any length."></textarea>
   <div class="meta"><span id="words">0 words</span><span id="dur">~0:00 read</span></div>
   <div class="grid">
-    <div class="field"><label>Text size <b id="szV">34</b></label><input id="sz" type="range" min="20" max="64" value="34"></div>
+    <div class="field"><label>Text size <b id="szV">34</b></label><input id="sz" type="range" min="16" max="64" value="34"></div>
     <div class="field"><label>Speed <b id="spV">5</b></label><input id="sp" type="range" min="1" max="20" value="5"></div>
     <div class="field"><label>Text area <b id="phV">42%</b></label><input id="ph" type="range" min="25" max="70" value="42"></div>
     <div class="field"><label>Countdown <b id="cdV">3s</b></label><input id="cd" type="range" min="0" max="10" value="3"></div>
@@ -95,6 +102,7 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
   <video id="cam" playsinline autoplay muted></video>
   <canvas id="fx" class="hide"></canvas>
   <button class="ic" id="fitBtn">Full</button>
+  <div id="sizeBox"><button class="pill" id="smaller" aria-label="Smaller text">A−</button><button class="pill" id="bigger" aria-label="Bigger text">A+</button></div>
   <div id="panel"><div id="roll"></div></div>
   <div id="cue"></div>
   <div id="hint">Tap text to play/pause · drag to scroll</div>
@@ -106,7 +114,7 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
     <button class="ic" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M12 18l6-6H6z"/></svg></button>
   </div>
   <div id="fxBar">
-    <div id="amtRow"><span>Intensity</span><input id="amt" type="range" min="0" max="100" value="60"><b id="amtV">60</b></div>
+    <div id="mixPanel" class="hide"><label class="mrow"><span>Smooth</span><input id="m_smooth" type="range" min="0" max="100"><b id="v_smooth">0</b></label><label class="mrow"><span>Sharp</span><input id="m_sharp" type="range" min="0" max="100"><b id="v_sharp">0</b></label><label class="mrow"><span>Bright</span><input id="m_bright" type="range" min="0" max="100"><b id="v_bright">0</b></label><label class="mrow"><span>Warm</span><input id="m_warm" type="range" min="0" max="100"><b id="v_warm">0</b></label></div>
     <div id="chips"></div>
   </div>
   <div id="err" class="hide"></div>
@@ -169,15 +177,33 @@ $('clear').addEventListener('click',()=>{txt.value='';store.set('script','');cou
 paintLabels(); countWords();
 
 /* ----- beauty filters (WebGL) ----- */
-// name, smoothing, brightness, warmth, sharpness, default intensity
-const FX={natural:['Natural',0,0,0,0,0],beauty:['Beauty HD',1,.15,.05,.8,65],smooth:['Smooth',1,.1,0,0,70],sharp:['Sharp',0,0,0,1,50],bright:['Bright',.3,1,.12,.25,55],glow:['Glow',.8,.7,.45,.35,60],soft:['Soft light',.6,.45,.2,0,60]};
-let AMT={};try{AMT=JSON.parse(store.get('amts','{}'))||{}}catch(e){}
-const amtOf=k=>AMT[k]!=null?AMT[k]:FX[k][5];
-S.fx=FX[store.get('fx','beauty')]?store.get('fx','beauty'):'beauty';
-$('chips').innerHTML=Object.keys(FX).map(k=>`<button class="chip" data-k="${k}">${FX[k][0]}</button>`).join('');
-function paintFx(){for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c.dataset.k===S.fx);const a=amtOf(S.fx);$('amt').value=a;$('amtV').textContent=a;$('amtRow').style.visibility=S.fx==='natural'?'hidden':'visible';}
-$('chips').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;S.fx=k;store.set('fx',k);paintFx();});
-$('amt').addEventListener('input',e=>{AMT[S.fx]=+e.target.value;store.set('amts',JSON.stringify(AMT));$('amtV').textContent=AMT[S.fx];});
+// Looks are just starting points for the mixer: smooth, sharp, bright, warm (0-100)
+const KEYS=['smooth','sharp','bright','warm'];
+const PRE={natural:['Natural',0,0,0,0],beauty:['Beauty HD',65,50,10,5],smooth:['Smooth',75,0,7,0],sharp:['Sharp',0,55,0,0],bright:['Bright',20,15,55,7],glow:['Glow',50,20,40,25],soft:['Soft light',35,0,25,12]};
+const fromPre=k=>({smooth:PRE[k][1],sharp:PRE[k][2],bright:PRE[k][3],warm:PRE[k][4]});
+let MIX,CUSTOM;
+try{MIX=JSON.parse(store.get('mix','null'));CUSTOM=JSON.parse(store.get('custom','null'));}catch(e){}
+S.fx=store.get('look','beauty');if(S.fx!=='custom'&&!PRE[S.fx])S.fx='beauty';
+if(!MIX)MIX=fromPre('beauty');
+$('chips').innerHTML='<button class="chip tool" data-k="_adj">Adjust</button>'+Object.keys(PRE).map(k=>`<button class="chip" data-k="${k}">${PRE[k][0]}</button>`).join('')+'<button class="chip" data-k="custom">My mix</button>';
+function saveMix(){store.set('mix',JSON.stringify(MIX));store.set('look',S.fx);}
+function paintFx(){
+  for(const c of document.querySelectorAll('.chip'))if(c.dataset.k!=='_adj')c.classList.toggle('on',c.dataset.k===S.fx);
+  document.querySelector('.chip[data-k="custom"]').classList.toggle('hide',!CUSTOM&&S.fx!=='custom');
+  for(const k of KEYS){$('m_'+k).value=MIX[k];$('v_'+k).textContent=MIX[k];}
+}
+function setAdj(open){$('mixPanel').classList.toggle('hide',!open);document.querySelector('.chip[data-k="_adj"]').classList.toggle('open',open);store.set('adj',open?'1':'0');}
+$('chips').addEventListener('click',e=>{
+  const k=e.target.dataset&&e.target.dataset.k;if(!k)return;
+  if(k==='_adj'){setAdj($('mixPanel').classList.contains('hide'));return;}
+  if(k==='custom'){if(CUSTOM)MIX={...CUSTOM};}else MIX=fromPre(k);
+  S.fx=k;saveMix();paintFx();
+});
+for(const k of KEYS)$('m_'+k).addEventListener('input',e=>{
+  MIX[k]=+e.target.value;S.fx='custom';CUSTOM={...MIX};
+  store.set('custom',JSON.stringify(CUSTOM));saveMix();paintFx();
+});
+setAdj(store.get('adj','0')==='1');
 paintFx();
 const fx=$('fx');let gl=null,uP,uPx,glOK=false,looping=false;
 function initGL(){
@@ -230,8 +256,8 @@ function frame(){
   if(v.readyState>=2&&v.videoWidth){
     if(fx.width!==v.videoWidth||fx.height!==v.videoHeight){fx.width=v.videoWidth;fx.height=v.videoHeight;gl.viewport(0,0,fx.width,fx.height);}
     try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,v);}catch(e){}
-    const f=FX[S.fx],k=amtOf(S.fx)/100;gl.uniform4f(uP,f[1]*k,f[2]*k,f[3]*k,f[4]*k);
-    const rad=Math.max(1.5,Math.min(fx.width,fx.height)/300)*(.8+f[1]*k*1.6);gl.uniform2f(uPx,rad/fx.width,rad/fx.height);
+    const sm=MIX.smooth/100;gl.uniform4f(uP,sm,MIX.bright/100,MIX.warm/100,MIX.sharp/100);
+    const rad=Math.max(1.5,Math.min(fx.width,fx.height)/300)*(.8+sm*1.6);gl.uniform2f(uPx,rad/fx.width,rad/fx.height);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
   if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(frame);else requestAnimationFrame(frame);
@@ -303,6 +329,14 @@ $('playBtn').addEventListener('click',()=>setPlay(!playing));
 $('restart').addEventListener('click',()=>{y=0;apply();setPlay(false);});
 function nudge(d){S.sp=Math.min(20,Math.max(1,S.sp+d));store.set('sp',S.sp);$('sp').value=S.sp;paintLabels();}
 $('faster').addEventListener('click',()=>nudge(1));
+function setSize(d){
+  const old=S.sz;S.sz=Math.min(64,Math.max(16,S.sz+d));if(S.sz===old)return;
+  store.set('sz',S.sz);$('sz').value=S.sz;paintLabels();
+  y=y*S.sz/old;roll.style.fontSize=S.sz+'px';
+  requestAnimationFrame(()=>{maxY=Math.max(0,roll.scrollHeight-panel.clientHeight*0.6);y=Math.min(y,maxY);apply();});
+}
+$('smaller').addEventListener('click',()=>setSize(-3));
+$('bigger').addEventListener('click',()=>setSize(3));
 $('slower').addEventListener('click',()=>nudge(-1));
 
 /* ----- countdown ----- */
