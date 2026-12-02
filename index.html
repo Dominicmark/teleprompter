@@ -30,9 +30,16 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 .ghost{background:none;border:0;color:#9aa0a6;font-size:14px;padding:6px 0}
 /* ---------- stage ---------- */
 #stage{position:fixed;inset:0;background:#000}
-#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#cam.mirror{transform:scaleX(-1)}
-#cam.fit{object-fit:contain}
+#cam,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cam.mirror,#fx.mirror{transform:scaleX(-1)}
+#cam.fit,#fx.fit{object-fit:contain}
+#cam.under{opacity:0}
+#fxBar{position:absolute;left:0;right:76px;bottom:calc(env(safe-area-inset-bottom) + 104px);padding:0 12px;display:flex;flex-direction:column;gap:8px}
+#chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:0;background:rgba(0,0,0,.55);font-size:14px;font-weight:600}
+.chip.on{background:#ffcc33;color:#111}
+#amtRow{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;background:rgba(0,0,0,.45);border-radius:18px;padding:0 12px;height:36px;max-width:300px}
+#amt{flex:1;accent-color:#ffcc33}
 #fitBtn{position:absolute;left:14px;top:calc(env(safe-area-inset-top) + 8px);width:auto;padding:0 14px;height:36px;border-radius:18px;background:rgba(0,0,0,.55);z-index:2}
 #panel{position:absolute;left:0;right:0;top:0;height:var(--ph,42%);overflow:hidden;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,.6) 85%,rgba(0,0,0,0));padding-top:env(safe-area-inset-top);touch-action:none}
 #roll{padding:40% 20px 120%;font-weight:700;line-height:1.35;white-space:pre-wrap;will-change:transform;contain:layout paint}
@@ -86,6 +93,7 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 <!-- STAGE -->
 <section id="stage" class="hide">
   <video id="cam" playsinline autoplay muted></video>
+  <canvas id="fx" class="hide"></canvas>
   <button class="ic" id="fitBtn">Full</button>
   <div id="panel"><div id="roll"></div></div>
   <div id="cue"></div>
@@ -96,6 +104,10 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
     <button class="ic" id="faster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M12 6l-6 6h12z"/></svg></button>
     <b id="spLive">5</b>
     <button class="ic" id="slower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M12 18l6-6H6z"/></svg></button>
+  </div>
+  <div id="fxBar">
+    <div id="amtRow"><span>Intensity</span><input id="amt" type="range" min="0" max="100" value="60"><b id="amtV">60</b></div>
+    <div id="chips"></div>
   </div>
   <div id="err" class="hide"></div>
   <div id="bar">
@@ -150,11 +162,76 @@ $('mir').addEventListener('change',e=>{S.mir=e.target.checked;store.set('mir',S.
 $('back').addEventListener('change',e=>{S.back=e.target.checked;store.set('back',S.back?'1':'0')});
 $('hd').addEventListener('change',e=>{S.hd=e.target.checked;store.set('hd',S.hd?'1':'0')});
 $('fit').addEventListener('change',e=>{S.fit=e.target.checked;store.set('fit',S.fit?'1':'0')});
-function paintFit(){$('cam').classList.toggle('fit',S.fit);$('fitBtn').textContent=S.fit?'Fill screen':'Full frame';}
+function paintFit(){$('cam').classList.toggle('fit',S.fit);$('fx').classList.toggle('fit',S.fit);$('fitBtn').textContent=S.fit?'Fill screen':'Full frame';}
 $('fitBtn').addEventListener('click',()=>{S.fit=!S.fit;$('fit').checked=S.fit;store.set('fit',S.fit?'1':'0');paintFit();});
 txt.addEventListener('input',()=>{store.set('script',txt.value);countWords();});
 $('clear').addEventListener('click',()=>{txt.value='';store.set('script','');countWords();txt.focus();});
 paintLabels(); countWords();
+
+/* ----- beauty filters (WebGL) ----- */
+// [smoothing, brightness, warmth]
+const FX={natural:['Natural',0,0,0],smooth:['Smooth',1,.15,0],bright:['Bright',.35,1,.12],glow:['Glow',.8,.7,.45],soft:['Soft light',.6,.45,.2]};
+S.fx=FX[store.get('fx','smooth')]?store.get('fx','smooth'):'smooth';S.amt=+store.get('amt',60);
+$('chips').innerHTML=Object.keys(FX).map(k=>`<button class="chip" data-k="${k}">${FX[k][0]}</button>`).join('');
+function paintFx(){for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c.dataset.k===S.fx);$('amt').value=S.amt;$('amtV').textContent=S.amt;$('amtRow').style.visibility=S.fx==='natural'?'hidden':'visible';}
+$('chips').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;S.fx=k;store.set('fx',k);paintFx();});
+$('amt').addEventListener('input',e=>{S.amt=+e.target.value;store.set('amt',S.amt);$('amtV').textContent=S.amt;});
+paintFx();
+const fx=$('fx');let gl=null,uP,uPx,glOK=false,looping=false;
+function initGL(){
+  try{
+    gl=fx.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:false,powerPreference:'low-power'});
+    if(!gl)return false;
+    const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;};
+    const pr=gl.createProgram();
+    gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 uv;uniform sampler2D t;uniform vec2 px;uniform vec3 P;
+void main(){
+  vec3 c=texture2D(t,uv).rgb;vec3 o=c;
+  if(P.x>.001){
+    vec3 sum=c;float ws=1.;
+    for(int i=0;i<16;i++){
+      float a=float(i)*.785398+(i<8?0.:.3927);float r=i<8?1.:2.2;
+      vec3 s=texture2D(t,uv+vec2(cos(a),sin(a))*r*px).rgb;
+      vec3 d=s-c;float w=exp(-dot(d,d)*60.);sum+=s*w;ws+=w;
+    }
+    vec3 b=sum/ws;
+    float y=dot(c,vec3(.299,.587,.114));float cb=(c.b-y)*.564+.5;float cr=(c.r-y)*.713+.5;
+    float skin=smoothstep(.51,.55,cr)*(1.-smoothstep(.68,.72,cr))*smoothstep(.34,.38,cb)*(1.-smoothstep(.52,.56,cb));
+    o=mix(c,b,clamp(P.x*mix(.3,1.,skin),0.,1.));
+  }
+  if(P.y>.001){o=pow(o,vec3(1./(1.+P.y*.5)));o=mix(o,o*o*(3.-2.*o),P.y*.15);}
+  o+=vec3(.035,.01,-.035)*P.z;
+  gl_FragColor=vec4(clamp(o,0.,1.),1.);
+}`));
+    gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return false;gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    uP=gl.getUniformLocation(pr,'P');uPx=gl.getUniformLocation(pr,'px');
+    return true;
+  }catch(e){console.log('filters off',e);return false;}
+}
+glOK=initGL();
+if(!glOK)$('fxBar').classList.add('hide');
+function frame(){
+  const v=$('cam');
+  if(!stream||!glOK){looping=false;return;}
+  if(v.readyState>=2&&v.videoWidth){
+    if(fx.width!==v.videoWidth||fx.height!==v.videoHeight){fx.width=v.videoWidth;fx.height=v.videoHeight;gl.viewport(0,0,fx.width,fx.height);}
+    try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,v);}catch(e){}
+    const f=FX[S.fx],k=S.amt/100;gl.uniform3f(uP,f[1]*k,f[2]*k,f[3]*k);
+    const rad=Math.max(1.5,Math.min(fx.width,fx.height)/280);gl.uniform2f(uPx,rad/fx.width,rad/fx.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(frame);else requestAnimationFrame(frame);
+}
+function startFx(){
+  const v=$('cam');
+  fx.classList.toggle('hide',!glOK);v.classList.toggle('under',glOK);fx.classList.toggle('mirror',!S.back);
+  if(glOK&&!looping){looping=true;frame();}
+}
 
 /* ----- camera ----- */
 let stream=null;
@@ -175,6 +252,7 @@ async function openCam(){
   const v=$('cam'); v.srcObject=stream; v.classList.toggle('mirror',!S.back); paintFit();
   try{const tr=stream.getVideoTracks()[0];const c=tr.getCapabilities?tr.getCapabilities():{};if(c.zoom)await tr.applyConstraints({advanced:[{zoom:c.zoom.min}]});}catch(e){}
   try{await v.play()}catch(e){}
+  startFx();
   return true;
 }
 function showErr(m){const e=$('err');e.textContent=m;e.classList.remove('hide');}
@@ -230,7 +308,7 @@ function countdown(n){
 /* ----- recording ----- */
 let rec=null,chunks=[],mime='',clockIv=null,t0=0,lastBlob=null,lastUrl=null;
 function pickMime(){
-  const opts=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const opts=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4;codecs="avc1.42E01E, mp4a.40.2"','video/mp4','video/mp4;codecs=avc1','video/webm;codecs=vp8,opus','video/webm'];
   if(!window.MediaRecorder)return null;
   for(const o of opts){try{if(MediaRecorder.isTypeSupported(o))return o}catch(e){}}
   return '';
@@ -244,8 +322,9 @@ async function startRec(){
   await countdown(S.cd);
   $('recBtn').disabled=false;
   chunks=[];
-  try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:S.hd?4_000_000:2_000_000}:{});}
-  catch(e){rec=new MediaRecorder(stream);}
+  const src=glOK?new MediaStream([...fx.captureStream(30).getVideoTracks(),...stream.getAudioTracks()]):stream;
+  try{rec=new MediaRecorder(src,mime?{mimeType:mime,videoBitsPerSecond:S.hd?4_000_000:2_500_000,audioBitsPerSecond:128000}:{});}
+  catch(e){rec=new MediaRecorder(src);}
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   rec.onstop=finishRec;
   rec.start(1000);
