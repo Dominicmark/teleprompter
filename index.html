@@ -7,6 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0d10">
 <title>Prompter</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Prompter">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#0b0d10;color:#f4f4f2;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
@@ -27,6 +32,10 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 .toggle input{width:22px;height:22px;accent-color:#ffcc33}
 .go{width:100%;min-height:56px;border:0;border-radius:16px;background:#ffcc33;color:#111;font-size:18px;font-weight:700}
 .go:active{transform:scale(.99)}
+#install{display:flex;align-items:center;gap:12px;background:#15181d;border:1px solid #ffcc33;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+#install img{width:40px;height:40px;border-radius:10px}
+#install div{flex:1}
+#install button{border:0;border-radius:10px;background:#ffcc33;color:#111;font-weight:700;padding:0 14px;min-height:40px}
 .ghost{background:none;border:0;color:#9aa0a6;font-size:14px;padding:6px 0}
 /* ---------- stage ---------- */
 #stage{position:fixed;inset:0;background:#000}
@@ -79,6 +88,7 @@ h1{font-size:22px;font-weight:700;letter-spacing:-.01em;margin-bottom:4px}
 
 <!-- SETUP -->
 <section id="setup">
+  <div id="install" class="hide"><img src="icon-192.png" alt=""><div id="instTxt">Add Prompter to your home screen</div><button id="instBtn">Install</button></div>
   <h1>Teleprompter</h1>
   <p class="sub">Paste your script, set it up, then record yourself reading it.</p>
   <textarea id="script" placeholder="Paste or type your script here — any length."></textarea>
@@ -424,6 +434,18 @@ $('save').addEventListener('click',async()=>{
   }else downloadVid();
 });
 $('share').addEventListener('click',async()=>{if(lastBlob&&!(await shareVid()))downloadVid();});
+
+/* ----- home screen install ----- */
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone)$('install').classList.remove('hide');});
+$('instBtn').addEventListener('click',async()=>{
+  if(deferred){deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('install').classList.add('hide');}
+  else{$('instTxt').textContent='Tap the Share button below, then “Add to Home Screen”.';$('instBtn').classList.add('hide');}
+});
+window.addEventListener('appinstalled',()=>$('install').classList.add('hide'));
+if(!standalone&&isIOS)$('install').classList.remove('hide');
 
 /* ----- navigation ----- */
 function show(id){for(const s of ['setup','stage','review'])$(s).classList.toggle('hide',s!==id);}
