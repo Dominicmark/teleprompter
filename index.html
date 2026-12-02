@@ -169,13 +169,15 @@ $('clear').addEventListener('click',()=>{txt.value='';store.set('script','');cou
 paintLabels(); countWords();
 
 /* ----- beauty filters (WebGL) ----- */
-// [smoothing, brightness, warmth]
-const FX={natural:['Natural',0,0,0],smooth:['Smooth',1,.15,0],bright:['Bright',.35,1,.12],glow:['Glow',.8,.7,.45],soft:['Soft light',.6,.45,.2]};
-S.fx=FX[store.get('fx','smooth')]?store.get('fx','smooth'):'smooth';S.amt=+store.get('amt',60);
+// name, smoothing, brightness, warmth, sharpness, default intensity
+const FX={natural:['Natural',0,0,0,0,0],beauty:['Beauty HD',1,.15,.05,.8,65],smooth:['Smooth',1,.1,0,0,70],sharp:['Sharp',0,0,0,1,50],bright:['Bright',.3,1,.12,.25,55],glow:['Glow',.8,.7,.45,.35,60],soft:['Soft light',.6,.45,.2,0,60]};
+let AMT={};try{AMT=JSON.parse(store.get('amts','{}'))||{}}catch(e){}
+const amtOf=k=>AMT[k]!=null?AMT[k]:FX[k][5];
+S.fx=FX[store.get('fx','beauty')]?store.get('fx','beauty'):'beauty';
 $('chips').innerHTML=Object.keys(FX).map(k=>`<button class="chip" data-k="${k}">${FX[k][0]}</button>`).join('');
-function paintFx(){for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c.dataset.k===S.fx);$('amt').value=S.amt;$('amtV').textContent=S.amt;$('amtRow').style.visibility=S.fx==='natural'?'hidden':'visible';}
+function paintFx(){for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c.dataset.k===S.fx);const a=amtOf(S.fx);$('amt').value=a;$('amtV').textContent=a;$('amtRow').style.visibility=S.fx==='natural'?'hidden':'visible';}
 $('chips').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;S.fx=k;store.set('fx',k);paintFx();});
-$('amt').addEventListener('input',e=>{S.amt=+e.target.value;store.set('amt',S.amt);$('amtV').textContent=S.amt;});
+$('amt').addEventListener('input',e=>{AMT[S.fx]=+e.target.value;store.set('amts',JSON.stringify(AMT));$('amtV').textContent=AMT[S.fx];});
 paintFx();
 const fx=$('fx');let gl=null,uP,uPx,glOK=false,looping=false;
 function initGL(){
@@ -185,20 +187,27 @@ function initGL(){
     const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;};
     const pr=gl.createProgram();
     gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
-    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 uv;uniform sampler2D t;uniform vec2 px;uniform vec3 P;
+    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 uv;uniform sampler2D t;uniform vec2 px;uniform vec4 P;
 void main(){
   vec3 c=texture2D(t,uv).rgb;vec3 o=c;
+  float y=dot(c,vec3(.299,.587,.114));float cb=(c.b-y)*.564+.5;float cr=(c.r-y)*.713+.5;
+  float skin=smoothstep(.51,.55,cr)*(1.-smoothstep(.69,.73,cr))*smoothstep(.33,.37,cb)*(1.-smoothstep(.53,.57,cb));
   if(P.x>.001){
-    vec3 sum=c;float ws=1.;
-    for(int i=0;i<16;i++){
-      float a=float(i)*.785398+(i<8?0.:.3927);float r=i<8?1.:2.2;
+    // wide edge-preserving blur: 3 rings, 24 samples; radius grows with intensity (set in JS)
+    vec3 sum=c;float ws=1.;float k=mix(70.,22.,clamp(P.x,0.,1.));
+    for(int i=0;i<24;i++){
+      float ring=floor(float(i)/8.);float a=float(i)*.785398+ring*.2618;float r=1.+ring*1.25;
       vec3 s=texture2D(t,uv+vec2(cos(a),sin(a))*r*px).rgb;
-      vec3 d=s-c;float w=exp(-dot(d,d)*60.);sum+=s*w;ws+=w;
+      vec3 d=s-c;float w=exp(-dot(d,d)*k);sum+=s*w;ws+=w;
     }
-    vec3 b=sum/ws;
-    float y=dot(c,vec3(.299,.587,.114));float cb=(c.b-y)*.564+.5;float cr=(c.r-y)*.713+.5;
-    float skin=smoothstep(.51,.55,cr)*(1.-smoothstep(.68,.72,cr))*smoothstep(.34,.38,cb)*(1.-smoothstep(.52,.56,cb));
-    o=mix(c,b,clamp(P.x*mix(.3,1.,skin),0.,1.));
+    o=mix(c,sum/ws,clamp(P.x*mix(.25,1.,skin)*1.1,0.,1.));
+  }
+  if(P.w>.001){
+    // sharpen fine detail (eyes, brows, hair, lips); go easy on smoothed skin
+    vec2 q=px*.6;
+    vec3 n=(texture2D(t,uv+vec2(q.x,0.)).rgb+texture2D(t,uv-vec2(q.x,0.)).rgb+texture2D(t,uv+vec2(0.,q.y)).rgb+texture2D(t,uv-vec2(0.,q.y)).rgb)*.25;
+    float onSkin=P.x>.001?skin*.75:0.;
+    o+=(c-n)*P.w*2.2*(1.-onSkin);
   }
   if(P.y>.001){o=pow(o,vec3(1./(1.+P.y*.5)));o=mix(o,o*o*(3.-2.*o),P.y*.15);}
   o+=vec3(.035,.01,-.035)*P.z;
@@ -221,8 +230,8 @@ function frame(){
   if(v.readyState>=2&&v.videoWidth){
     if(fx.width!==v.videoWidth||fx.height!==v.videoHeight){fx.width=v.videoWidth;fx.height=v.videoHeight;gl.viewport(0,0,fx.width,fx.height);}
     try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,v);}catch(e){}
-    const f=FX[S.fx],k=S.amt/100;gl.uniform3f(uP,f[1]*k,f[2]*k,f[3]*k);
-    const rad=Math.max(1.5,Math.min(fx.width,fx.height)/280);gl.uniform2f(uPx,rad/fx.width,rad/fx.height);
+    const f=FX[S.fx],k=amtOf(S.fx)/100;gl.uniform4f(uP,f[1]*k,f[2]*k,f[3]*k,f[4]*k);
+    const rad=Math.max(1.5,Math.min(fx.width,fx.height)/300)*(.8+f[1]*k*1.6);gl.uniform2f(uPx,rad/fx.width,rad/fx.height);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
   if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(frame);else requestAnimationFrame(frame);
@@ -308,7 +317,7 @@ function countdown(n){
 /* ----- recording ----- */
 let rec=null,chunks=[],mime='',clockIv=null,t0=0,lastBlob=null,lastUrl=null;
 function pickMime(){
-  const opts=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4;codecs="avc1.42E01E, mp4a.40.2"','video/mp4','video/mp4;codecs=avc1','video/webm;codecs=vp8,opus','video/webm'];
+  const opts=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4;codecs=avc1.42E01E,opus','video/mp4;codecs=avc1,opus','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8,opus','video/webm'];
   if(!window.MediaRecorder)return null;
   for(const o of opts){try{if(MediaRecorder.isTypeSupported(o))return o}catch(e){}}
   return '';
@@ -333,13 +342,29 @@ async function startRec(){
   setPlay(true);
 }
 function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();setPlay(false);clearInterval(clockIv);$('recBtn').classList.remove('on');$('rec-dot').classList.add('hide');}
-function finishRec(){
+let MB=null;
+async function toNormalMp4(blob){
+  // MediaRecorder writes a "fragmented" file with no total length in its header,
+  // so galleries guess the duration. Rewrite it as a standard MP4 (no re-encoding).
+  MB=MB||await import('./mediabunny.min.mjs');
+  const input=new MB.Input({source:new MB.BlobSource(blob),formats:MB.ALL_FORMATS});
+  const output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target:new MB.BufferTarget()});
+  const conv=await MB.Conversion.init({input,output});
+  if(!conv.isValid)throw new Error('cannot convert');
+  await conv.execute();
+  return new Blob([output.target.buffer],{type:'video/mp4'});
+}
+async function finishRec(){
   const type=(rec.mimeType||mime||'video/webm').split(';')[0];
-  lastBlob=new Blob(chunks,{type});
+  let blob=new Blob(chunks,{type});
+  show('review');
+  $('save').disabled=$('share').disabled=true;$('save').textContent='Preparing video…';$('saveNote').textContent='';
+  try{blob=await toNormalMp4(blob);}catch(e){console.log('kept original',e);}
+  lastBlob=blob;
   if(lastUrl)URL.revokeObjectURL(lastUrl);
   lastUrl=URL.createObjectURL(lastBlob);
   $('playback').src=lastUrl;
-  show('review');
+  $('save').disabled=$('share').disabled=false;$('save').textContent='Save to phone';
 }
 $('recBtn').addEventListener('click',()=>{if(rec&&rec.state==='recording')stopRec();else startRec();});
 
